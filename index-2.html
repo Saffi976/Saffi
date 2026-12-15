@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0E7C86">
+<title>Saffi — Mayotte</title>
+<style>
+:root{--lagon:#0E7C86;--vert:#1F9D55;--blanc:#F6FBFA;--bleu:#0B3C5D;--texte:#12313A;--bord:#C9E0DE;--err:#B3261E}
+@media (prefers-color-scheme:dark){:root{--blanc:#0C1F22;--texte:#E6F2F1;--bord:#25484D;--lagon:#3FB8C3;--vert:#52C783;--bleu:#8CC8EE;--err:#FF8A80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--blanc);color:var(--texte);font:17px/1.5 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;
+padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:30rem;margin:0 auto;padding:1.5rem 1.25rem 3rem}
+.logo{font-size:2.6rem;font-weight:800;letter-spacing:-.03em;color:var(--lagon);margin:1rem 0 .1rem}
+.logo i{display:block;width:3.2rem;height:.35rem;border-radius:.2rem;background:linear-gradient(90deg,var(--lagon),var(--vert));margin-top:.2rem}
+.slogan{margin:.6rem 0 1.5rem;color:var(--bleu)}
+label{display:block;font-weight:600;margin:1rem 0 .3rem}
+input,select{width:100%;min-height:3rem;padding:.6rem .8rem;font:inherit;color:var(--texte);background:transparent;border:2px solid var(--bord);border-radius:.8rem}
+input:focus,select:focus,button:focus-visible{outline:3px solid var(--bleu);outline-offset:2px}
+.check{display:flex;gap:.7rem;align-items:flex-start;font-weight:400;margin-top:1.2rem}
+.check input{width:1.6rem;min-height:1.6rem;margin-top:.15rem;flex:none}
+button{width:100%;min-height:3.2rem;margin-top:1.4rem;font:inherit;font-weight:700;color:#fff;background:var(--lagon);border:0;border-radius:.9rem}
+button.alt{background:transparent;color:var(--lagon);border:2px solid var(--lagon)}
+button:disabled{opacity:.55}
+.msg{margin-top:1rem;padding:.8rem 1rem;border-radius:.8rem;background:rgba(14,124,134,.12)}
+.msg.err{color:var(--err);background:rgba(179,38,30,.1)}
+.aide{font-size:.9rem;opacity:.8;margin:.3rem 0 0}
+.urgence{margin-top:2rem;font-size:.9rem;opacity:.85}
+textarea{width:100%;padding:.6rem .8rem;font:inherit;color:var(--texte);background:transparent;border:2px solid var(--bord);border-radius:.8rem}
+h2{font-size:1.15rem;margin:2rem 0 .6rem;color:var(--bleu)}
+.rep{padding:.8rem 0;border-bottom:2px solid var(--bord)}
+.rep small{display:block;opacity:.8}
+.st{display:inline-block;margin-top:.3rem;padding:.1rem .6rem;border-radius:1rem;background:rgba(31,157,85,.15);font-size:.85rem}
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"></main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+const sb = supabase.createClient("https://frerbpsajjrjecegfnwo.supabase.co","sb_publishable_VUe25EVgmrXyjNbNbuHOsg_5p04kO99");
+const app = document.getElementById("app");
+let mode = "login", communes = [];
+
+const entete = `<div class="logo">Saffi<i></i></div><p class="slogan">Ensemble, protégeons notre île.</p>`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function erreur(m){
+  if(/Invalid login/i.test(m)) return "E-mail ou mot de passe incorrect.";
+  if(/not confirmed/i.test(m)) return "Confirmez d’abord votre adresse e-mail grâce au message reçu.";
+  if(/already registered/i.test(m)) return "Cette adresse e-mail a déjà un compte. Connectez-vous.";
+  if(/rate limit/i.test(m)) return "Trop de tentatives. Réessayez dans une heure.";
+  if(/Database error/i.test(m)) return "Inscription impossible. Vérifiez votre âge (18 ans minimum) et choisissez un autre pseudo.";
+  return "Une erreur est survenue. Vérifiez votre connexion et réessayez.";
+}
+
+async function chargerCommunes(){
+  if(communes.length) return;
+  const {data} = await sb.from("communes").select("id,name").order("name");
+  communes = data || [];
+}
+
+async function auth(){
+  const inscr = mode === "signup";
+  if(inscr) await chargerCommunes();
+  const max = new Date(); max.setFullYear(max.getFullYear()-18);
+  app.innerHTML = entete + `<form id="f" novalidate>
+    ${inscr ? `<label for="pseudo">Pseudonyme</label>
+      <input id="pseudo" minlength="3" maxlength="20" autocomplete="nickname" required>
+      <p class="aide">Visible par les autres. N’utilisez pas votre vrai nom.</p>
+      <label for="commune">Ma commune</label>
+      <select id="commune" required><option value="">Choisir…</option>
+      ${communes.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>
+      <label for="naiss">Date de naissance</label>
+      <input id="naiss" type="date" max="${max.toISOString().slice(0,10)}" required>
+      <p class="aide">Saffi est réservée aux personnes de 18 ans et plus.</p>` : ""}
+    <label for="email">Adresse e-mail</label>
+    <input id="email" type="email" autocomplete="email" required>
+    <label for="mdp">Mot de passe</label>
+    <input id="mdp" type="password" minlength="8" autocomplete="${inscr?"new-password":"current-password"}" required>
+    ${inscr ? `<p class="aide">8 caractères minimum.</p>
+      <label class="check"><input id="cgu" type="checkbox"><span>J’ai 18 ans ou plus et j’accepte les conditions d’utilisation et la politique de confidentialité.</span></label>` : ""}
+    <button id="ok" type="submit">${inscr?"Créer mon compte":"Me connecter"}</button>
+    <button type="button" class="alt" id="bascule">${inscr?"J’ai déjà un compte":"Créer un compte"}</button>
+    <div id="msg"></div></form>
+    <p class="urgence">Saffi ne remplace pas les secours. En cas de danger immédiat, appelez le 15, le 17 ou le 18.</p>`;
+  document.getElementById("bascule").onclick = () => { mode = inscr ? "login" : "signup"; auth(); };
+  document.getElementById("f").onsubmit = e => { e.preventDefault(); envoyer(inscr); };
+}
+
+function dire(t, err){ document.getElementById("msg").innerHTML = `<div class="msg ${err?"err":""}">${t}</div>`; }
+
+async function envoyer(inscr){
+  const v = id => document.getElementById(id)?.value.trim();
+  const email = v("email"), password = document.getElementById("mdp").value;
+  if(!email || password.length < 8) return dire("Entrez une adresse e-mail et un mot de passe de 8 caractères minimum.", true);
+  const ok = document.getElementById("ok"); ok.disabled = true;
+  if(!inscr){
+    const {error} = await sb.auth.signInWithPassword({email,password});
+    ok.disabled = false;
+    return error ? dire(erreur(error.message), true) : accueil();
+  }
+  if(v("pseudo").length < 3 || !v("commune") || !v("naiss")){ ok.disabled = false; return dire("Remplissez tous les champs.", true); }
+  const limite = new Date(); limite.setFullYear(limite.getFullYear()-18);
+  if(new Date(v("naiss")) > limite){ ok.disabled = false; return dire("Saffi est réservée aux personnes majeures.", true); }
+  if(!document.getElementById("cgu").checked){ ok.disabled = false; return dire("Cochez la case pour accepter les conditions.", true); }
+  const {data, error} = await sb.auth.signUp({email, password,
+    options:{data:{pseudo:v("pseudo"), commune_id:Number(v("commune")), birth_date:v("naiss")}}});
+  ok.disabled = false;
+  if(error) return dire(erreur(error.message), true);
+  if(data.session) return accueil();
+  dire("Compte créé. Ouvrez le message que nous venons de vous envoyer et confirmez votre adresse e-mail, puis connectez-vous.");
+}
+
+async function accueil(){
+  const {data:{user}} = await sb.auth.getUser();
+  const {data:p} = await sb.from("profiles").select("pseudo, commune_id, communes(name)").eq("id",user.id).single();
+  app.innerHTML = entete + `<h1 style="font-size:1.4rem;margin:0">Bonjour ${esc(p?.pseudo || "")}</h1>
+    <p>${p?.communes ? "Commune : " + esc(p.communes.name) : ""}</p>
+    <button type="button" id="nouveau">Signaler une incivilité</button>
+    <h2>Mes signalements</h2><div id="mes"><p class="aide">Chargement…</p></div>
+    <h2>Derniers signalements</h2><div id="tous"><p class="aide">Chargement…</p></div>
+    <button type="button" class="alt" id="quitter">Me déconnecter</button>
+    <p class="urgence">Saffi ne remplace pas les secours. En cas de danger immédiat, appelez le 15, le 17 ou le 18.</p>`;
+  document.getElementById("quitter").onclick = async () => { await sb.auth.signOut(); mode = "login"; auth(); };
+  listes(p);
+}
+
+const STAT = {nouveau:"Nouveau signalement",attente:"En attente de vérification",verifie:"Vérifié",transmis:"Transmis au service compétent",programme:"Intervention programmée",en_cours:"Intervention en cours",resolu:"Problème résolu",rejete:"Rejeté"};
+const SEL = "id,place_text,status,created_at,is_anonymous,display_name,categories(name)";
+const ligne = r => `<div class="rep"><b>${esc(r.categories?.name||"")}</b><br>${esc(r.place_text)}
+  <small>${new Date(r.created_at).toLocaleDateString("fr-FR")}, par ${r.is_anonymous ? "Citoyen anonyme" : esc(r.display_name||"")}</small>
+  <span class="st">${STAT[r.status]||r.status}</span></div>`;
+
+async function listes(p){
+  document.getElementById("nouveau").onclick = () => formulaire(p);
+  const [mes, tous] = await Promise.all([
+    sb.from("report_authors").select("created_at, reports("+SEL+")").order("created_at",{ascending:false}),
+    sb.from("reports").select(SEL).order("created_at",{ascending:false}).limit(10)]);
+  const vide = `<p class="aide">Aucun signalement pour l’instant.</p>`;
+  document.getElementById("mes").innerHTML = (mes.data||[]).filter(x=>x.reports).map(x=>ligne(x.reports)).join("") || vide;
+  document.getElementById("tous").innerHTML = (tous.data||[]).map(ligne).join("") || vide;
+}
+
+function compresser(f){
+  return new Promise((ok,ko)=>{ const i = new Image();
+    i.onload = () => { const k = Math.min(1, 1280/Math.max(i.width,i.height)), c = document.createElement("canvas");
+      c.width = Math.round(i.width*k); c.height = Math.round(i.height*k);
+      c.getContext("2d").drawImage(i,0,0,c.width,c.height);   // supprime aussi les données cachées (GPS)
+      c.toBlob(b => b ? ok(b) : ko(), "image/jpeg", .7); };
+    i.onerror = ko; i.src = URL.createObjectURL(f); });
+}
+
+async function formulaire(p){
+  const {data:cats} = await sb.from("categories").select("id,group_name,name").order("id");
+  await chargerCommunes();
+  const groupes = [...new Set((cats||[]).map(c=>c.group_name))];
+  let pos = null;
+  app.innerHTML = entete + `<h1 style="font-size:1.4rem;margin:0">Signaler une incivilité</h1>
+  <form id="r" novalidate>
+    <label for="photo">Photo</label><input id="photo" type="file" accept="image/*">
+    <p class="aide">Évitez de photographier des personnes ou des plaques d’immatriculation.</p>
+    <label for="cat">Catégorie</label>
+    <select id="cat"><option value="">Choisir…</option>${groupes.map(g=>`<optgroup label="${esc(g)}">${cats.filter(c=>c.group_name===g).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</optgroup>`).join("")}</select>
+    <label for="com">Commune</label>
+    <select id="com">${communes.map(c=>`<option value="${c.id}" ${c.id===p.commune_id?"selected":""}>${esc(c.name)}</option>`).join("")}</select>
+    <label for="lieu">Lieu</label>
+    <input id="lieu" maxlength="150" placeholder="Ex. : près de l’école, rue du marché">
+    <button type="button" class="alt" id="gps">Utiliser ma position</button><p class="aide" id="gpsm"></p>
+    <label for="desc">Description (facultatif)</label><textarea id="desc" maxlength="500" rows="3"></textarea>
+    <label class="check"><input type="radio" name="vis" value="anon" checked><span>Publier anonymement. Le public verra « Citoyen anonyme ».</span></label>
+    <label class="check"><input type="radio" name="vis" value="pseudo"><span>Publier avec mon pseudonyme</span></label>
+    <p class="aide">Votre compte reste lié au signalement dans un espace protégé, uniquement pour limiter les abus. Ni le public ni les mairies n’y accèdent.</p>
+    <button id="ok" type="submit">Publier</button>
+    <button type="button" class="alt" id="retour">Annuler</button><div id="msg"></div></form>`;
+  document.getElementById("retour").onclick = accueil;
+  document.getElementById("gps").onclick = () => {
+    const m = document.getElementById("gpsm"); m.textContent = "Recherche de votre position…";
+    navigator.geolocation.getCurrentPosition(g => {
+      const {latitude:la, longitude:lo} = g.coords;
+      if(la < -13.2 || la > -12.5 || lo < 44.9 || lo > 45.4){ pos = null; return m.textContent = "Votre position semble hors de Mayotte. Indiquez le lieu par écrit."; }
+      pos = {la, lo}; m.textContent = "Position enregistrée.";
+    }, () => m.textContent = "Position indisponible. Autorisez la localisation ou indiquez le lieu par écrit.", {enableHighAccuracy:true, timeout:15000});
+  };
+  document.getElementById("r").onsubmit = async e => {
+    e.preventDefault();
+    const v = id => document.getElementById(id).value.trim();
+    if(!v("cat")) return dire("Choisissez une catégorie.", true);
+    if(v("lieu").length < 3) return dire("Indiquez le lieu du problème.", true);
+    const ok = document.getElementById("ok"); ok.disabled = true; dire("Envoi en cours…");
+    try{
+      let chemin = null; const f = document.getElementById("photo").files[0];
+      if(f){ chemin = crypto.randomUUID()+".jpg";
+        const {error} = await sb.storage.from("photos").upload(chemin, await compresser(f), {contentType:"image/jpeg"});
+        if(error) throw error; }
+      const {error} = await sb.rpc("create_report", {p_category:Number(v("cat")), p_commune:Number(v("com")),
+        p_lat:pos?pos.la:null, p_lng:pos?pos.lo:null, p_place:v("lieu"), p_desc:v("desc"), p_photo:chemin,
+        p_anonymous: document.querySelector('input[name=vis]:checked').value === "anon"});
+      if(error) throw error;
+      accueil();
+    }catch(err){
+      ok.disabled = false;
+      dire(/Limite/.test(err.message||"") ? "Vous avez atteint la limite de 10 signalements par jour." : "Envoi impossible. Vérifiez votre connexion et réessayez.", true);
+    }
+  };
+}
+
+sb.auth.getSession().then(({data:{session}}) => session ? accueil() : auth());
+</script>
+</body>
+</html>
